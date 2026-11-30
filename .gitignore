@@ -2,5 +2,10 @@
 inputs/
 output/
 
-# Outros arquivos
+# Permite acessar a pasta Tabela
+!inputs/Tabela/
+inputs/Tabela/*
+!inputs/Tabela/processamentos.csv
+!inputs/Tabela/processamentos_acc.csv
 
+# Outros arquivos
