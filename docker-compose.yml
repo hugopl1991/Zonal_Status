@@ -24,20 +24,14 @@ services:
       dockerfile: Dockerfile
     image: carbono-geo:latest
     container_name: zonal_shp
-    command: python scripts/Zonal_shp.py
-
     volumes:
-      # Dados de entrada e saída (rasters, shapefiles, resultados, logs)
-      - ${DIR_SUPRIMIDAS}:/dados
-      # Pasta que contém o Compilado.shp (shapefile de máscara da Vale)
-      - ${DIR_MASCARA_PAI}:/mascara_dir
-      # Configurações dos produtos e caminhos (somente leitura no container)
-      - ./config.yaml:/app/config.yaml
-
-    environment:
+      - ./:/app:delegated
+    #  - ./inputs:/inputs:delegated
+    working_dir: /app
+    command: ["python3", "scripts/Zonal_shp.py"]
+    #environment:
       # Raiz dos dados dentro do container
-      - DIR_RAIZ=/dados
-
+      #- DIR_RAIZ=/dados
     restart: "no"   # Execução única — não reinicia em caso de falha ou término
 
   # ===========================================================================
@@ -49,21 +43,14 @@ services:
   prodes:
     image: carbono-geo:latest   # Reutiliza a imagem do serviço "zonal" (sem rebuild)
     container_name: prodes_gpkg
-    command: python scripts/Prodes_Overlay_one_year.py
-
     volumes:
-      # Caminho da tabela dos processamento pelo PRODES
-      - ${DIR_TABELAS}:/tabelas
-      # Mesmos volumes do serviço "zonal" — dados e máscara compartilhados
-      - ${DIR_SUPRIMIDAS}:/dados
-      - ${DIR_MASCARA_PAI}:/mascara_dir
-      - ./config.yaml:/app/config.yaml
-
-    environment:
-      - DIR_RAIZ=/dados
-
+      - ./:/app:delegated
+    #  - ./inputs:/inputs:delegated
+      #- ./inputs/Shape:/mascara_dir:ro
+      #- ./inputs/Tabela:/tabelas:ro
+    working_dir: /app
+    command: ["python3", "scripts/Prodes_Overlay_one_year.py"]
     restart: "no"
-
     depends_on:
       zonal:
         condition: service_completed_successfully

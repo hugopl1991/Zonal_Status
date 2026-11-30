@@ -17,10 +17,13 @@ from exactextract import exact_extract
 # ════════════════════════════════════════════════════════════════════════════ 
 # CARREGAMENTO DAS CONFIGURAÇÕES (YAML)
 # ════════════════════════════════════════════════════════════════════════════ 
-with open("config.yaml", "r", encoding="utf-8") as f: # Processa fisicamente e trava um ponteiro em cima do config.yaml 
+DIR_PROJETO = Path(__file__).resolve().parent.parent
+with open(DIR_PROJETO / "config.yaml", "r", encoding="utf-8") as f: # Processa fisicamente e trava um ponteiro em cima do config.yaml
     CFG = yaml.safe_load(f) 
 
-DIR_RAIZ = Path(os.environ.get("DIR_RAIZ", CFG["global"]["dir_raiz"])) # Extrai as configurações que lidam com variáveis globais do servidor onde o script foi plugado. Prioriza o uso do sistema local, senão vai pelo YAML.
+DIR_RAIZ = Path(os.environ.get("DIR_RAIZ", CFG["global"]["dir_raiz"]))
+DIR_SAIDA = Path(CFG["global"]["dir_saida"])
+DIR_SAIDA.mkdir(parents=True, exist_ok=True)
 FATOR_C_CO2 = CFG["global"]["fator_c_co2"] # Lê as normas específicas descritas no dicionário sob o escopo global referente à conversão estipulada C/CO2
 AREA_PIXEL_HA = CFG["global"]["area_pixel_ha"] # Lê informações contidas no nó global referenciando tamanho real pré-calculado em um pixel da área mapeada (em hectares)
 CRS_AREA = CFG["global"]["crs_area"] # Lê do YAML qual norma técnica está associada ao cálculo preciso espacial dentro da área local brasileira de avaliação (geralmente SIRGAS 2000 correspondente)
@@ -33,26 +36,26 @@ PRODUTOS = CFG["produtos"] # Atrela subchaves das análises, tais como estoques,
 
 COLUNAS_EXCLUIR = ["Shape_Leng", "Shape_Area"] # Definição antecipada da lista de vetores temporários ou inúteis, herdados de ferramentas de modelagem externas (ex. ArcGIS), para não contaminar a estrutura da matriz analítica
 
-def configurar_log() -> logging.Logger: # Declara uma função sem argumentos que retorna um objeto Logger configurado
+def configure_logging() -> logging.Logger: # Declara uma função sem argumentos que retorna um objeto Logger configurado
     ts = datetime.now().strftime("%Y%m%d_%H%M%S") # Gera uma string de texto (timestamp) formatada com ano, mês, dia, hora, minuto e segundo
     logger = logging.getLogger("zonal") # Retorna (e gera, se não houver um) um rastreador independente referenciado pela sigla explícita 'zonal' 
     logger.setLevel(logging.DEBUG) # Configura a severidade mínima que será registrada (tudo de DEBUG para cima será gravado)
     fmt = logging.Formatter("%(asctime)s | %(levelname)-8s | %(message)s", datefmt="%Y-%m-%d %H:%M:%S") # Prepara um formato estruturado padronizado para a escrita das mensagens do log
     
-    for h in [logging.FileHandler(DIR_RAIZ / f"zonal_log_{ts}.log", encoding="utf-8"), logging.StreamHandler(sys.stdout)]: # Distribui ações definindo dois ouvintes fixos.
+    for h in [logging.FileHandler(DIR_SAIDA / f"zonal_log_{ts}.log", encoding="utf-8"), logging.StreamHandler(sys.stdout)]: # Distribui ações definindo dois ouvintes fixos.
         h.setFormatter(fmt) # Associa o formatador (criado acima) à atual saída iterada no loop
         logger.addHandler(h) # Acopla esse manipulador recém-configurado à instância principal do logger
     return logger # Retorna o objeto logger pronto para ser invocado pelo resto do script
 
-log = configurar_log() 
+log = configure_logging()
 
-def normalizar_colunas(df: pd.DataFrame) -> pd.DataFrame: 
+def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     df = df.rename(columns={"ID_1": "ID", "SUM_area_h": "area_ha"}) # Altera forçadamente textos do cabeçalho caso ocorram anomalias identificadas previamente durante gerações via sistemas secundários (QGIS)
     if "ID_1" in df.columns and "ID" in df.columns: df["ID"] = df["ID"].fillna(df.pop("ID_1")) # Bloqueio condicional que corrige erros estruturais e transfere (pop) eventuais colunas de IDs duplicadas ou deslocadas, suprindo e arranjando falhas pontuais (fillna) no objeto primário correspondente 
     if "SUM_area_h" in df.columns and "area_ha" in df.columns: df["area_ha"] = df["area_ha"].fillna(df.pop("SUM_area_h")) # O mesmo princípio aplicado aos blocos espaciais de polígonos referentes à identificação e correção paramétrica das áreas
     return df 
 
-def processar(ano: str, config_ano: dict, prod_key: str, prod_cfg: dict) -> bool: 
+def process(ano: str, config_ano: dict, prod_key: str, prod_cfg: dict) -> bool:
     geodataframes = [] # Cria e esvazia matriz virtual para acoplagem das respostas
 
     for semestre, padrao in config_ano["semestres"]: 
@@ -69,7 +72,7 @@ def processar(ano: str, config_ano: dict, prod_key: str, prod_cfg: dict) -> bool
                     stats = exact_extract(str(caminho_ras), gdf.to_crs(src.crs), ["count", "sum", "mean", "min", "max"], output="pandas") # Usando C/C++ por baixo, extrai em um pd.DataFrame contagem, soma, mínima e máxima, enquanto faz o ajuste do CRS do recorte para ficar alinhado à imagem
 
                 gdf_out = gdf.drop(columns=COLUNAS_EXCLUIR, errors="ignore").reset_index(drop=True) # Destila excessos tabulares eliminando vetores residuais vindos no dataframe original antes de resetar contadores posicionais puros das linhas da nova lista
-                if ano == "2025": gdf_out = normalizar_colunas(gdf_out) # Cria interceptação preventiva na série temporal atrelando chamada explícita do processo saneador das colunas, contornando a estrutura anômala gerada nos arquivos mapeados em 2025 
+                if ano == "2025": gdf_out = normalize_columns(gdf_out) # Cria interceptação preventiva na série temporal atrelando chamada explícita do processo saneador das colunas, contornando a estrutura anômala gerada nos arquivos mapeados em 2025
 
                 gdf_out = gdf_out.assign( # Concatena colunas de medição geradas pelo bloco analítico exactextract na saída tabular bruta principal
                     produto=prod_key, estado=estado, semestre=semestre, ano=ano, # Registra o escopo da operação em colunas simples como indexador informacional 
@@ -94,10 +97,10 @@ def processar(ano: str, config_ano: dict, prod_key: str, prod_cfg: dict) -> bool
 
     gdf_final = gpd.GeoDataFrame(pd.concat(geodataframes, ignore_index=True), geometry="geometry", crs=CRS_SAIDA) # Condensa blocos empilhados dos subitens gerados nas operações atreladas ao CRS padrão forjado via Pandas 
     nome_camada = f"{ano}_{prod_key}" # Amarra texto provisório formatando chave com base de ciclo estipulada via loop mestre para dar título à camada de saída
-    gpkg_saida = DIR_RAIZ / "resultados_vale.gpkg" # Interpola arquivo final gerando repositório matriz dos pacotes com extensão GeoPackage num ponteiro central 
+    gpkg_saida = DIR_SAIDA / "resultados_vale.gpkg" # Interpola arquivo final gerando repositório matriz dos pacotes com extensão GeoPackage num ponteiro central
     
     # Salva Excel # Informa visualmente salvamento tabular avulso e limpo de index base
-    gdf_final.drop(columns="geometry").rename(columns={"mean": "mean_MgCO2e_ha", "min": "min_MgCO2e_ha", "max": "max_MgCO2e_ha", "sum_bruta": "sum_MgCO2e_ha", "sum_conv": "sum_MgCO2e"}).to_excel(DIR_RAIZ / f"resultado_{nome_camada}.xlsx", index=False)  
+    gdf_final.drop(columns="geometry").rename(columns={"mean": "mean_MgCO2e_ha", "min": "min_MgCO2e_ha", "max": "max_MgCO2e_ha", "sum_bruta": "sum_MgCO2e_ha", "sum_conv": "sum_MgCO2e"}).to_excel(DIR_SAIDA / f"resultado_{nome_camada}.xlsx", index=False)
     
     # Salva como nova camada no GeoPackage consolidado # Informa visualmente etapa contínua de salvamento espacial agregado no mesmo arquivo GPKG alvo central 
     gdf_final.to_file(gpkg_saida, layer=nome_camada, driver="GPKG") 
@@ -121,7 +124,7 @@ if __name__ == "__main__":
             }
             
             # Desempacotando na chamada
-            if processar(**arg_dict): 
+            if process(**arg_dict):
                 sucessos += 1 
             else: 
                 falhas += 1 

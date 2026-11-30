@@ -1,8 +1,8 @@
 # Análise Zonal – Estoque de Carbono (Docker)
 
-Scripts **`Zonal_shp.py`** e **`Prodes_Overlay_one_year.py`** executados em contêiner Docker, sem necessidade de instalar Python, GDAL ou qualquer dependência no computador.
+Os scripts `Zonal_shp.py` e `Prodes_Overlay_one_year.py` são executados em contêineres Docker. Não é necessário instalar Python, GDAL ou as dependências do projeto no computador.
 
-Toda a configuração do ambiente é realizada através do arquivo **`.env`**, enquanto os parâmetros dos processamentos são controlados pelo **`config.yaml`** e pelo **`processamentos.csv`** (regras do PRODES).
+O `docker-compose.yml` monta a pasta do projeto em `/app`. Os dados de entrada ficam em `inputs/`, conforme os caminhos definidos em `config.yaml`, e os resultados e logs são gravados em `output/`.
 
 ---
 
@@ -13,111 +13,52 @@ docker/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
-├── config.yaml            # Configurações dos scripts (estados, anos, produtos, etc.)
-├── _env                   # Modelo para criação do .env (copie para .env)
+├── config.yaml
+├── inputs/
+│   ├── Dados/             # Rasters, shapefiles de supressão e GeoPackages PRODES
+│   ├── Shape/             # Máscara da área de interesse
+│   └── Tabela/            # processamentos.csv
+├── output/                # Criada automaticamente; recebe resultados e logs
 └── scripts/
     ├── Zonal_shp.py
+    ├── Prodes_Overlay.py
     └── Prodes_Overlay_one_year.py
-```
-
-## Pastas externas (computador do usuário)
-
-```text
-Suprimidas/                 (montada em /dados)
-├── Dados/
-│   ├── TAGB_BGB_Estoque/       # Rasters de biomassa por estado/ano
-│   ├── Csoil_Estoque/          # Rasters de carbono do solo por estado/ano
-│   ├── Suprimidas/2024/        # Shapefiles de supressão – 2024
-│   ├── Suprimidas/2025/        # Shapefiles de supressão – 2025 (1º e 2º sem.)
-│   └── PRODES/                 # GeoPackages do PRODES (Amazônia / Mata Atlântica)
-├── resultado_*.xlsx / *.gpkg   # Saídas geradas pelos scripts
-└── *_log_*.log                 # Logs de execução (zonal e prodes)
-
-Shape/                       (montada em /mascara_dir)
-└── Compilado.shp               # Máscara da área de interesse (Vale)
-
-Tabela/                      (montada em /tabelas)
-└── processamentos.csv          # Regras de processamento do PRODES
 ```
 
 ---
 
 # Como funciona
 
-O projeto utiliza três arquivos de configuração independentes.
+O projeto utiliza dois arquivos de configuração:
 
-| Arquivo                  | Responsabilidade                                                                                      |
-| --------------------------| ------------------------------------------------------------------------------------------------------ |
-| **.env**                 | Informa ao Docker onde estão as pastas do computador (volumes).                                       |
-| **config.yaml**          | Define anos, estados, biomas, produtos, nomes de arquivos e parâmetros globais dos dois scripts.      |
-| **processamentos.csv**   | Define cada processamento do PRODES (período, bioma/gpkg, layer de origem, nome de saída), lido pelo `Prodes_Overlay_one_year.py`. |
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `config.yaml` | Define os caminhos dos dados, estados, produtos, padrões de nomes dos rasters e parâmetros globais. |
+| `inputs/Tabela/processamentos.csv` | Define os processamentos PRODES (período, bioma, camada de origem e nome de saída). |
 
-Essa separação permite alterar os parâmetros dos processamentos sem modificar o código Python.
+O serviço `prodes` executa `Prodes_Overlay_one_year.py` por padrão. Para processamentos anuais, esse script usa o raster do ano anterior ao ano do PRODES. O script `Prodes_Overlay.py` usa o raster do mesmo ano. Ambos leem as mesmas configurações e o mesmo CSV.
 
 ---
 
 # Pré-requisitos
 
-* Docker Desktop 4.x ou superior
-* Git Bash ou PowerShell
+* Docker Desktop 4.x ou superior com backend WSL 2; **ou**
+* Docker Engine instalado e em execução no WSL 2, com Docker Compose v2 (`docker compose`)
+* Git Bash ou PowerShell para usar o Docker Desktop; para o Docker Engine no WSL 2, use o terminal da distribuição WSL.
 
-> **Importante:** Antes de executar qualquer comando, verifique se o Docker Desktop está em execução.
-
----
-
-# Configuração Inicial (executar apenas uma vez)
-
-## 1. Criar o arquivo `.env`
-
-Copie o arquivo de exemplo.
-
-Edite o arquivo `.env` com os caminhos existentes no seu computador.
-
-```text
-# Pasta que contém as tabelas de configuração (processamentos.csv)
-DIR_TABELAS=C:/Users/lima-/Downloads/Dados_Hugo/Git/ITV_Indicadores_Ecossistemas/Supressão/Docker/Tabela
-
-# Pasta principal onde estão os dados e serão gravados resultados e logs
-DIR_SUPRIMIDAS=C:/Users/lima-/Downloads/Suprimidas
-
-# Pasta PAI que contém o arquivo Compilado.shp
-DIR_MASCARA_PAI=C:/Users/lima-/Downloads/Dados_Hugo/Shape
-```
-
-### Windows
-
-Utilize sempre barras normais:
-
-```text
-C:/Users/Usuario/Pasta
-```
-
-Evite utilizar:
-
-```text
-C:\Users\Usuario\Pasta
-```
+> **Importante:** Use uma das opções de Docker acima e verifique se o Docker está em execução antes de executar qualquer comando.
 
 ---
 
-## 2. Editar o `config.yaml`
+# Configuração Inicial
 
-O arquivo `config.yaml` contém os parâmetros globais e o catálogo de produtos utilizados pelos scripts.
+1. Verifique se os dados de entrada estão nos caminhos usados pelo `config.yaml`, dentro de `inputs/`.
+2. Edite o `config.yaml` para ajustar caminhos, estados, produtos e parâmetros, se necessário.
+3. Edite `inputs/Tabela/processamentos.csv` para incluir ou alterar as regras PRODES.
 
-Exemplos de configurações:
+Por padrão, `global.dir_raiz` aponta para `inputs` e `global.dir_saida` para `output`.
 
-* Estados (zonal e PRODES têm listas independentes)
-* Produtos (`biomassa`, `solo`) — pastas e padrões de nome de arquivo raster
-* Anos e semestres de supressão vegetal (`zonal.anos`)
-* GeoPackages do PRODES por bioma (Amazônia / Mata Atlântica)
-* Caminho do `processamentos.csv` (`prodes.processamentos_csv`)
-* Fator de conversão C → CO2e, área do pixel, CRS de cálculo e de saída
-
-Sempre que for necessário alterar algum processamento, basta editar esse arquivo.
-
-Não é necessário alterar o código Python.
-
-## 3. Editar o `processamentos.csv`
+## Configurar `inputs/Tabela/processamentos.csv`
 
 Cada linha define **um** processamento do PRODES. Colunas:
 
@@ -133,13 +74,15 @@ Cada linha define **um** processamento do PRODES. Colunas:
 | `layer`        | Nome da camada dentro do GeoPackage do PRODES.                                                |
 | `saida_base`   | Prefixo do nome da camada/arquivo de saída.                                                   |
 
-Linhas vazias em colunas não aplicáveis ao `tipo` (ex.: `ano_raster` em processamentos anuais) devem ficar em branco.
+Linhas vazias em colunas não aplicáveis ao `tipo` (por exemplo, `ano_raster` em processamentos anuais) devem ficar em branco. Para `tipo=anual`, `ano_fim` é inclusivo. No script padrão `Prodes_Overlay_one_year.py`, confirme também a existência do raster do ano anterior ao intervalo PRODES.
+
+Observação: Apesar de não estar em uso o processamento acumulado no `config.yaml`, foi mantido a lógica do processamento pelos scripts.
 
 ---
 
 # Construindo a imagem Docker
 
-Execute apenas na primeira utilização.
+Execute o build na primeira utilização:
 
 ```bash
 docker compose build
@@ -155,22 +98,21 @@ Alterações em:
 
 * scripts Python;
 * `config.yaml`;
-* `.env`;
-* `processamentos.csv`;
+* `inputs/Tabela/processamentos.csv`;
 
-**não exigem reconstrução da imagem** — desde que o volume dos scripts esteja montado (ver seção *"Atualizando Scripts sem Rebuild"* abaixo).
+não exigem reconstrução da imagem, pois a pasta do projeto é montada em `/app`.
 
 ---
 
 # Fluxo de Utilização
 
-Após a configuração inicial, o fluxo normal será:
+Após o build inicial, o fluxo normal será:
 
-1. Editar o `.env` (quando necessário).
-2. Editar o `config.yaml` e/ou `processamentos.csv`.
+1. Atualizar os dados de entrada em `inputs/`, quando necessário.
+2. Editar `config.yaml` e/ou `inputs/Tabela/processamentos.csv`.
 3. Executar o processamento.
 
-Não é necessário executar `docker compose build` novamente.
+Não é necessário refazer o build após alterações nos dados, scripts ou arquivos de configuração.
 
 ---
 
@@ -186,10 +128,10 @@ docker compose run --rm zonal
 
 ## Processamento PRODES
 
-Executa todos os processamentos definidos no `processamentos.csv`, para todos os produtos do `config.yaml`.
+Executa todos os processamentos definidos em `inputs/Tabela/processamentos.csv`, para todos os produtos de `config.yaml`. `--no-deps` evita iniciar também o serviço `zonal`.
 
 ```bash
-docker compose run --rm prodes
+docker compose run --rm --no-deps prodes
 ```
 
 ---
@@ -199,7 +141,7 @@ docker compose run --rm prodes
 Use a `chave` definida no `processamentos.csv`:
 
 ```bash
-docker compose run --rm prodes python scripts/Prodes_Overlay_one_year.py anual_bio
+docker compose run --rm --no-deps prodes python scripts/Prodes_Overlay_one_year.py anual_bio
 ```
 
 ---
@@ -209,24 +151,24 @@ docker compose run --rm prodes python scripts/Prodes_Overlay_one_year.py anual_b
 Use a `chave` do CSV seguida da chave do produto no `config.yaml` (`biomassa` ou `solo`):
 
 ```bash
-docker compose run --rm prodes python scripts/Prodes_Overlay_one_year.py anual_bio biomassa
+docker compose run --rm --no-deps prodes python scripts/Prodes_Overlay_one_year.py anual_bio biomassa
 ```
+
+As chaves de exemplo (`anual_bio` e `biomassa`) correspondem ao CSV e ao catálogo atuais. Para usar a versão que seleciona o raster do mesmo ano do PRODES, substitua `Prodes_Overlay_one_year.py` por `Prodes_Overlay.py` no comando.
 
 ---
 
 # Onde ficam os resultados?
 
-Todos os arquivos produzidos pelos scripts são gravados diretamente na pasta configurada em **DIR_SUPRIMIDAS**.
+Os scripts criam automaticamente a pasta `output/` ao iniciar e gravam nela todos os arquivos de resultado e logs. No computador, ela fica ao lado do `docker-compose.yml`.
 
-Nenhum resultado fica armazenado dentro do contêiner Docker.
+Como essa pasta do projeto é montada em `/app` no contêiner, os arquivos permanecem disponíveis no computador após o encerramento do contêiner.
 
-Exemplo:
+Exemplo de arquivos gerados:
 
 ```text
-Suprimidas/
-├── resultado_2024_biomassa.xlsx
+Docker/output/
 ├── amazonia_bio_2008_2025_biomassa.xlsx
-├── resultados_vale.gpkg
 ├── resultados_amazonia.gpkg
 ├── resultados_mata_atlantica.gpkg
 ├── zonal_log_20260101_120000.log
@@ -238,23 +180,17 @@ Suprimidas/
 
 # Estrutura dos Volumes Docker
 
-Os diretórios do computador são montados dentro do contêiner conforme o esquema abaixo.
+O `docker-compose.yml` monta toda a pasta do projeto no contêiner:
 
 ```text
 Computador
 │
-├── Suprimidas
-│      └────────────► /dados
-│
-├── Shape
-│      └────────────► /mascara_dir
-│
-├── Tabela
-│      └────────────► /tabelas          (apenas serviço "prodes")
-│
-└── config.yaml
-       └────────────► /app/config.yaml
-
+└── Docker/
+    ├── config.yaml ────────────────────┐
+    ├── inputs/                         │
+    ├── scripts/                        ├──► /app (contêiner)
+    └── output/                         │
+                                        ┘
 
 Docker
 │
@@ -287,9 +223,8 @@ docker compose run --rm --entrypoint bash zonal
 Exemplos de comandos dentro do contêiner:
 
 ```bash
-ls /dados
-
-ls /dados/Dados
+ls /app/inputs
+ls /app/inputs/Dados
 
 python scripts/Zonal_shp.py
 ```
@@ -298,20 +233,19 @@ python scripts/Zonal_shp.py
 
 # Solução de Problemas
 
-| Problema                      | Possível causa                                | Solução                                                                    |
-| ------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------- |
-| cannot find path               | Caminho incorreto no `.env`                     | Verifique se utilizou barras `/` e se a pasta existe.                        |
-| KeyError                       | Erro no `config.yaml`                           | Verifique a indentação e a estrutura do YAML.                                |
-| GDAL: No such file             | Arquivo inexistente                             | Confirme se o raster ou shapefile está na pasta montada.                     |
-| Permission denied              | Pasta não compartilhada no Docker Desktop       | Libere a pasta em **Settings → Resources → File Sharing**.                  |
-| `no such file or directory` (Prodes) | `chave` incorreta ou ausente no `processamentos.csv` | Confira se a `chave` passada como argumento existe no CSV.               |
+| Problema | Possível causa | Solução |
+| --- | --- | --- |
+| Arquivo ou caminho não encontrado | Dados ausentes ou caminho incorreto em `config.yaml` | Confira se o arquivo existe dentro de `inputs/` no caminho configurado. |
+| `KeyError` | Campo ausente ou incorreto em `config.yaml` ou no CSV | Confira a estrutura do YAML e os nomes das colunas/chaves. |
+| Falha ao abrir raster ou shapefile | Arquivo ausente ou incompleto | Confirme se os dados e os arquivos auxiliares do shapefile estão em `inputs/`. |
+| `KeyError` ao selecionar um processamento ou produto | Chave informada não existe no CSV ou em `config.yaml` | Use uma `chave` de `inputs/Tabela/processamentos.csv` e um produto cadastrado (`biomassa` ou `solo`). |
 
 ---
 
 # Observações
 
-* O `.env` define apenas os caminhos do computador (`DIR_TABELAS`, `DIR_SUPRIMIDAS`, `DIR_MASCARA_PAI`).
-* O `config.yaml` controla os parâmetros globais e o catálogo de produtos dos processamentos.
-* O `processamentos.csv` controla as regras específicas de cada processamento do PRODES (evita listar tudo dentro do YAML).
-* Os resultados permanecem sempre no computador do usuário — nada fica salvo dentro do contêiner.
-* A imagem Docker precisa ser reconstruída apenas quando houver alterações nas dependências do ambiente (`Dockerfile` / `requirements.txt`).
+* Não é necessário criar `.env`: os caminhos padrão são definidos em `config.yaml` e os dados ficam em `inputs/`.
+* `config.yaml` controla os parâmetros globais, os dados de entrada e o catálogo de produtos.
+* `inputs/Tabela/processamentos.csv` controla as regras de cada processamento PRODES.
+* Os resultados são gravados em `output/`, disponível no computador porque a pasta do projeto é montada em `/app`.
+* Reconstrua a imagem apenas após alterações no `Dockerfile`, em `requirements.txt` ou na imagem base.

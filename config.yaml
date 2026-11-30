@@ -1,11 +1,12 @@
 # =============================================================================
 # CONFIGURAÇÕES GLOBAIS
 # Compartilhadas entre Zonal_shp.py e Prodes_gpkg.py.
-# O valor de dir_raiz pode ser sobrescrito pela variável de ambiente DIR_RAIZ
-# (definida no .env e injetada pelo docker-compose).
+# Caminhos relativos de dir_raiz são resolvidos a partir da pasta do projeto.
+# O valor de dir_raiz pode ser sobrescrito pela variável de ambiente DIR_RAIZ.
 # =============================================================================
 global: # Raiz de mapeamento (dicionário) para os metadados do tipo globais 
-  dir_raiz:      "/dados"       # Raiz dos dados dentro do container
+  dir_raiz:      "inputs"       # Raiz dos dados dentro do container
+  dir_saida:     "output"       # Pasta de saída dos resultados (relativa à pasta do projeto)
   fator_c_co2:   3.67           # Fator de conversão MgC → MgCO2e (44/12)
   area_pixel_ha: 0.09           # Área de cada pixel em hectares (300 m × 300 m)
   crs_area:      "EPSG:5880"    # CRS métrico brasileiro — usado para calcular áreas
@@ -60,14 +61,14 @@ zonal: # Inicializador do nó que contém iterações limitadoras do espaço
 # =============================================================================
 # CONFIGURAÇÕES DO SCRIPT PRODES (Prodes_gpkg.py)
 # Processa camadas de desmatamento do PRODES (Amazônia e Mata Atlântica).
-# O shapefile de máscara (Compilado.shp) é montado via DIR_MASCARA_PAI no .env.
+# Caminhos relativos de entrada são resolvidos a partir de dir_raiz.
 # =============================================================================
 prodes: # Ativa o objeto pai (dicionário matriz) atrelado estritamente as manipulações do prodes
   estados:     ["MA", "PA", "MG", "RJ", "ES", "BA", "SP"]   # Estados com polígonos PRODES a serem processados
-  shp_mascara: "/mascara_dir/Compilado.shp"                  # Máscara da área de interesse (Vale)
+  shp_mascara: "Shape/Compilado.shp"                         # Máscara da área de interesse (Vale)
   gpkg_amazonia: "Dados/PRODES/prodes_biome_amazonia_v20260330.gpkg"     # PRODES Amazônia
   gpkg_mata:     "Dados/PRODES/prodes_biome_mata_atlantica_v20260330.gpkg" # PRODES Mata Atlântica
   state_gpkg: "state" # Padrao usado pelo Prodes no tabela de atributos
   year_gpkg: "year" # Padrao usado pelo Prodes no tabela de atributos
   # Aponta para o CSV em vez de listar tudo no YAML
-  processamentos_csv: "/tabelas/processamentos.csv"
+  processamentos_csv: "Tabela/processamentos.csv"

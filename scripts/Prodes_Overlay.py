@@ -16,10 +16,13 @@ import rasterio
 from exactextract import exact_extract 
 
 # Carregamento das configurações globais e definições
-with open("config.yaml", "r", encoding="utf-8") as f: # Abre o arquivo 'config.yaml'
+DIR_PROJETO = Path(__file__).resolve().parent.parent
+with open(DIR_PROJETO / "config.yaml", "r", encoding="utf-8") as f: # Abre o arquivo 'config.yaml'
     CFG = yaml.safe_load(f) 
 
-DIR_RAIZ = Path(os.environ.get("DIR_RAIZ", CFG["global"]["dir_raiz"])) # Define o diretório de trabalho base, priorizando a variável de ambiente, senão utiliza o valor do YAML
+DIR_RAIZ = Path(os.environ.get("DIR_RAIZ", CFG["global"]["dir_raiz"]))
+DIR_SAIDA = Path(CFG["global"]["dir_saida"])
+DIR_SAIDA.mkdir(parents=True, exist_ok=True)
 FATOR_C_CO2 = CFG["global"]["fator_c_co2"] # Extrai a constante de conversão de Carbono para Dióxido de Carbono Equivalente (CO2e) do YAML
 AREA_PIXEL_HA = CFG["global"]["area_pixel_ha"] # Extrai a área predefinida de cada pixel do raster (em hectares)
 CRS_AREA = CFG["global"]["crs_area"] # Extrai o Sistema de Referência de Coordenadas (CRS) apropriado para cálculos precisos de área (ex: EPSG:5880)
@@ -27,14 +30,14 @@ CRS_SAIDA = CFG["global"]["crs_saida"] # Extrai o Sistema de Referência de Coor
 C_DECIMAIS = CFG["global"]["c_decimais"] # Quantidade de casa decimais usadas no arrendodamento.
 
 ESTADOS = CFG["prodes"]["estados"] # Lê a lista de estados da federação a serem iterados dentro das chaves do PRODES
-SHP_MASCARA = Path(CFG["prodes"]["shp_mascara"]) # Define o caminho do shapefile usado como máscara de recorte como um objeto Path
+SHP_MASCARA = DIR_RAIZ / CFG["prodes"]["shp_mascara"] # Define o caminho do shapefile usado como máscara de recorte como um objeto Path
 GPKG_AMAZONIA = DIR_RAIZ / CFG["prodes"]["gpkg_amazonia"] # Constrói de forma segura o caminho para o banco de dados da Amazônia concatenando com a raiz
 GPKG_MATA = DIR_RAIZ / CFG["prodes"]["gpkg_mata"] # Constrói de forma segura o caminho para o banco de dados da Mata Atlântica concatenando com a raiz
 PRODUTOS = CFG["produtos"] # Armazena os subprodutos disponíveis que estão definidos dentro do arquivo de configuração YAML
 STATE = CFG["prodes"]["state_gpkg"] # Padrão usado na tabela de atributos do PRODES
 YEAR = CFG["prodes"]["year_gpkg"] # Padrão usado na tabela de atributos do PRODES 
 
-CAMINHO_CSV_PROC = CFG["prodes"]["processamentos_csv"] # Constrói o caminho completo para o CSV
+CAMINHO_CSV_PROC = DIR_RAIZ / CFG["prodes"]["processamentos_csv"] # Constrói o caminho completo para o CSV
 df_processamentos = pd.read_csv(CAMINHO_CSV_PROC, sep=",") # Lê o CSV usando o pandas
 
 PROCESSAMENTOS = {} 
@@ -70,7 +73,7 @@ for index, row in df_processamentos.iterrows():
     PROCESSAMENTOS[chave] = cfg
 
 
-def configurar_log() -> logging.Logger:
+def configure_logging() -> logging.Logger:
     """
     Configura e inicializa o rastreador de log para o sistema.
     
@@ -85,13 +88,13 @@ def configurar_log() -> logging.Logger:
     logger.setLevel(logging.DEBUG) # Configura a severidade mínima que será registrada (tudo de DEBUG para cima será gravado)
     fmt = logging.Formatter("%(asctime)s | %(levelname)-8s | %(message)s", datefmt="%Y-%m-%d %H:%M:%S") # Prepara um formato estruturado padronizado para a escrita das mensagens do log
 
-    for handler in [logging.FileHandler(DIR_RAIZ / f"prodes_log_{ts}.log", encoding="utf-8"), logging.StreamHandler(sys.stdout)]: # Inicia um laço configurando a gravação física (arquivo txt) e ao mesmo tempo a exibição no terminal (stdout)
+    for handler in [logging.FileHandler(DIR_SAIDA / f"prodes_log_{ts}.log", encoding="utf-8"), logging.StreamHandler(sys.stdout)]: # Inicia um laço configurando a gravação física (arquivo txt) e ao mesmo tempo a exibição no terminal (stdout)
         handler.setFormatter(fmt) # Associa o formatador (criado acima) à atual saída iterada no loop
         logger.addHandler(handler) # Acopla esse manipulador recém-configurado à instância principal do logger
     return logger # Retorna o objeto logger pronto para ser invocado pelo resto do script
-log = configurar_log()
+log = configure_logging()
 
-def etapa_overlay_preparar(config: dict) -> gpd.GeoDataFrame:
+def prepare_overlay_stage(config: dict) -> gpd.GeoDataFrame:
     """
     Prepara os dados de entrada recortando a camada por uma máscara e gerando as áreas.
     
@@ -123,7 +126,7 @@ def etapa_overlay_preparar(config: dict) -> gpd.GeoDataFrame:
 
     return gdf.to_crs(CRS_SAIDA)
 
-def extrair_raster(gdf_subset: gpd.GeoDataFrame, caminho: Path) -> gpd.GeoDataFrame:
+def extract_raster(gdf_subset: gpd.GeoDataFrame, caminho: Path) -> gpd.GeoDataFrame:
     """
     Extrai as estatísticas zonais cruzando a geometria do subset com um raster específico.
     
@@ -148,7 +151,7 @@ def extrair_raster(gdf_subset: gpd.GeoDataFrame, caminho: Path) -> gpd.GeoDataFr
         sum_conv=(stats["sum"] * AREA_PIXEL_HA * FATOR_C_CO2).round(C_DECIMAIS) 
     ) 
 
-def processar_dataset(config: dict, produtos_ativos: dict) -> dict[str, bool]: 
+def process_dataset(config: dict, produtos_ativos: dict) -> dict[str, bool]:
     """
     Orquestra o loop principal de processamento mascarando, extraindo valores e salvando a saída.
     
@@ -161,15 +164,15 @@ def processar_dataset(config: dict, produtos_ativos: dict) -> dict[str, bool]:
     """
     resultados_prod = {k: False for k in produtos_ativos} 
     try: 
-        gdf = etapa_overlay_preparar(config) # Executa o processo de mascaramento e cálculo estrito dos limites geográficos da entrada
+        gdf = prepare_overlay_stage(config) # Executa o processo de mascaramento e cálculo estrito dos limites geográficos da entrada
     except Exception: 
         log.error("Falha no overlay.") 
         return resultados_prod 
 
     if "amazonia" in config["saida_base"].lower(): # Verifica na configuração para saber de qual banco ele vai despejar resultados
-        gpkg_saida = DIR_RAIZ / "resultados_amazonia.gpkg" # Monta como saída base o banco do desmatamento da região Norte
+        gpkg_saida = DIR_SAIDA / "resultados_amazonia.gpkg" # Monta como saída base o banco do desmatamento da região Norte
     else: 
-        gpkg_saida = DIR_RAIZ / "resultados_mata_atlantica.gpkg" # Monta o banco base correspondente ao bioma
+        gpkg_saida = DIR_SAIDA / "resultados_mata_atlantica.gpkg" # Monta o banco base correspondente ao bioma
 
     for prod_key, prod_cfg in produtos_ativos.items(): # Inicia a varredura percorrendo chaves ("biomassa") e o dicionário de suas particularidades atreladas
         log.info(f"Extraindo zonas para: {prod_cfg['descricao']}") 
@@ -197,7 +200,7 @@ def processar_dataset(config: dict, produtos_ativos: dict) -> dict[str, bool]:
                     
                     try: # Controle de risco para leitura do TIF formatado acima, que pode faltar
                         # Desempacotando na chamada
-                        resultados.append(extrair_raster(**args_extracao)) 
+                        resultados.append(extract_raster(**args_extracao))
                         log.info(f"[{estado}/PRODES:{ano}->RASTER:{ano_raster}] ✔") 
                     except Exception as e: 
                         log.warning(f"[{estado}/PRODES:{ano}->RASTER:{ano_raster}] ✗ {e}") 
@@ -210,7 +213,7 @@ def processar_dataset(config: dict, produtos_ativos: dict) -> dict[str, bool]:
             gdf_out.drop(columns="geometry").rename(columns={ # Deleta em momento de escrita a coluna geometry que atrapalharia as planilhas; abre a regra para renomear textos de cabeçalho
                 "mean": "mean_MgCO2e_ha", "min": "min_MgCO2e_ha", # Substitui as variáveis básicas originais geradas pelo pacote Zonal por explicações padronizadas
                 "max": "max_MgCO2e_ha", "sum_bruta": "sum_MgCO2e_ha", "sum_conv": "sum_MgCO2e" # Substitui as variáveis de máxima e sumário para o modelo métrico explicativo do projeto
-            }).to_excel(DIR_RAIZ / f"{nome_camada}.xlsx", index=False) # Roda a biblioteca openpyxl internamente para chutar as alterações descritas acima em formato .xlsx limpo (sem index sujo)
+            }).to_excel(DIR_SAIDA / f"{nome_camada}.xlsx", index=False) # Roda a biblioteca openpyxl internamente para chutar as alterações descritas acima em formato .xlsx limpo (sem index sujo)
 
             # Salva como nova camada (layer) no GeoPackage consolidado 
             gdf_out.to_file(gpkg_saida, layer=nome_camada, driver="GPKG")  
@@ -220,18 +223,18 @@ def processar_dataset(config: dict, produtos_ativos: dict) -> dict[str, bool]:
     return resultados_prod
 
 if __name__ == "__main__":
-    processos = {sys.argv[1]: PROCESSAMENTOS[sys.argv[1]]} if len(sys.argv) >= 2 else PROCESSAMENTOS 
+    processos = {sys.argv[1]: PROCESSAMENTOS[sys.argv[1]]} if len(sys.argv) >= 2 else PROCESSAMENTOS
     produtos = {sys.argv[2]: PRODUTOS[sys.argv[2]]} if len(sys.argv) >= 3 else PRODUTOS 
 
     log.info("MASTER – AUTOMATIZAÇÃO DE DESMATAMENTO (PRODES)") 
     sucessos = falhas = 0 
 
-    for chave, config in processos.items():     
+    for chave, config in processos.items():
         args_dataset = {
             "config": config,
             "produtos_ativos": produtos
         }     
-        for ok in processar_dataset(**args_dataset).values(): 
+        for ok in process_dataset(**args_dataset).values():
             sucessos += 1 if ok else 0 
             falhas += 0 if ok else 1   
 
