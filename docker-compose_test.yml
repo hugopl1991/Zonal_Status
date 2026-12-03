@@ -1,0 +1,17 @@
+services:
+
+  test:
+    build:
+      context: .              # Dockerfile lido na pasta atual
+      dockerfile: Dockerfile
+    image: carbono-geo:latest
+    container_name: teste_zonal_shp
+    volumes:
+      - ./:/app:delegated
+    #  - ./inputs:/inputs:delegated
+    working_dir: /app
+    command: ["python3", "scripts/Analisar_Intersecoes.py"]
+    #environment:
+      # Raiz dos dados dentro do container
+      #- DIR_RAIZ=/dados
+    restart: "no"   # Execução única — não reinicia em caso de falha ou término

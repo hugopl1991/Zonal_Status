@@ -143,6 +143,30 @@ docker compose run --rm --no-deps prodes
 
 ---
 
+## Extrair OPUNIT e analisar sobreposições
+
+O script `scripts/Analisar_Opunits.py` extrai as feições que possuem valor no campo `Opunit` da máscara configurada em `prodes.shp_mascara`. Ele corrige geometrias inválidas antes de calcular as interseções e registra somente sobreposições com área positiva; contatos apenas por linha ou ponto não são contados. Cada par de feições é listado uma única vez, inclusive quando ambas pertencem à mesma OPUNIT.
+
+```bash
+docker compose run --rm --no-deps zonal python scripts/Analisar_Opunits.py
+```
+
+O script grava `output/analise_opunits.gpkg`, com a camada `opunits` e, quando há sobreposições, a camada `intersecoes`. Também grava `output/intersecoes_opunits.csv` com os identificadores, nomes, indicação de mesma OPUNIT e área de cada par. A soma de áreas impressa no log é uma soma por par e pode contar a mesma área mais de uma vez quando há sobreposição entre três ou mais feições.
+
+---
+
+## Analisar sobreposições nas entradas PRODES e Zonal
+
+O script `scripts/Analisar_Intersecoes.py` verifica cada camada PRODES indicada em `inputs/Tabela/processamentos.csv` e cada shapefile do Zonal configurado em `config.yaml`, separadamente. No PRODES, respeita os estados e intervalos de anos configurados para o processamento. Fontes ausentes são registradas no resumo; contatos apenas por linha ou ponto não são contados como sobreposição.
+
+```bash
+docker compose run --rm --no-deps zonal python scripts/Analisar_Intersecoes.py
+```
+
+Os resultados são gravados em `output/intersecoes_prodes_zonal.gpkg` (geometrias das interseções), `output/intersecoes_prodes_zonal.csv` (identificadores e atributos dos pares) e `output/resumo_intersecoes_prodes_zonal.csv` (contagens e áreas por fonte). Todas as interseções de área positiva são mantidas, sem limite mínimo de área; portanto, o relatório também inclui sobreposições muito pequenas. A soma de áreas é calculada por par e pode contar a mesma área mais de uma vez em sobreposições entre três ou mais feições. O script é somente diagnóstico: não altera os processamentos PRODES nem Zonal.
+
+---
+
 ## Executar apenas um processamento
 
 Use a `chave` definida no `processamentos.csv`:
