@@ -38,6 +38,13 @@ O projeto utiliza dois arquivos de configuração:
 
 O serviço `prodes` executa `Prodes_Overlay_one_year.py` por padrão. Para processamentos anuais, esse script usa o raster do ano anterior ao ano do PRODES. O script `Prodes_Overlay.py` usa o raster do mesmo ano. Ambos leem as mesmas configurações e o mesmo CSV.
 
+## Fluxogramas
+
+Os diagramas Mermaid com a visão detalhamento dos dois processamentos estão em [`docs/fluxograma/`](docs/fluxograma/):
+
+* [`pipeline_zonal.mmd`](docs/fluxograma/pipeline_zonal.mmd) — análise zonal de supressões.
+* [`pipeline_prodes.mmd`](docs/fluxograma/pipeline_prodes.mmd) — cruzamento PRODES e extração dos dados dos rasters.
+
 ---
 
 # Pré-requisitos
